@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Eye,
   FileDown,
   FileUp,
@@ -10,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Settings,
+  SlidersHorizontal,
   Star,
   Trash2,
   Undo2,
@@ -115,6 +118,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
   const [inspectingCard, setInspectingCard] = useState<BingoCard | null>(null);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [showTabletControls, setShowTabletControls] = useState(false);
 
   // Sync session name input if changed remotely
   React.useEffect(() => {
@@ -218,7 +222,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
   ]);
 
   return (
-    <main className="mx-auto max-w-[1380px] px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-[1380px] px-4 py-4 sm:px-6 sm:py-5 lg:px-8 xl:py-6">
       {error && (
         <div className="mb-4 flex flex-col gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#B91C1C] sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -249,8 +253,8 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
         </div>
       )}
 
-      {/* Session Title & Admin Toolbar */}
-      <section className="flex flex-col gap-4 border-b border-neutral-200 pb-5 xl:flex-row xl:items-center xl:justify-between">
+      {/* Desktop Session Title & Admin Toolbar (shown inline at top on xl+, toggled on tablet/mobile) */}
+      <section className="hidden xl:flex xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-neutral-200 pb-5">
         <div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
             <span>Admin Control</span>
@@ -364,8 +368,9 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
       </section>
 
       {/* Caller Action Strip */}
-      <section className="mt-5 rounded-xl border border-neutral-200 bg-white px-5 py-3.5">
-        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-xl border border-neutral-200 bg-white px-4 py-3 sm:px-5 sm:py-3.5 xl:mt-5">
+        {/* Desktop layout (xl+): Ball info left + Draw/Auto/Undo right */}
+        <div className="hidden xl:flex xl:flex-row xl:items-center xl:justify-between gap-3.5">
           <div className="flex items-center gap-3.5 min-w-0">
             <div
               className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-full border-2 font-mono tabular-nums ${
@@ -448,15 +453,194 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Tablet & Mobile layout (< xl): Compact single-row Draw / Auto / Undo bar + Tools toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 xl:hidden">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              disabled={state.adminLocked || state.calledNumbers.length >= 75}
+              onClick={() => onDrawBall()}
+              className="rounded-lg bg-[#065F46] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#047857] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            >
+              Draw Random Ball
+            </button>
+
+            <div className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-1">
+              <span className="inline-flex items-center gap-1 px-2 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
+                <Play className="h-3 w-3" />
+                Auto:
+              </span>
+              {([0, 5, 10, 15] as const).map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  disabled={state.adminLocked}
+                  onClick={() => onUpdateSettings({ autoDrawIntervalSec: sec })}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                    state.autoDrawIntervalSec === sec
+                      ? 'bg-white text-neutral-900 shadow-xs'
+                      : 'text-neutral-500 hover:text-neutral-900'
+                  }`}
+                >
+                  {sec === 0 ? 'Off' : `${sec}s`}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={state.adminLocked || state.calledNumbers.length === 0}
+              onClick={() => onUndoBall()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-45 whitespace-nowrap cursor-pointer"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              Undo Last
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {latestBall !== null && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 font-mono text-xs font-bold text-[#065F46] tabular-nums whitespace-nowrap">
+                {formatBallLabel(latestBall)}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowTabletControls((prev) => !prev)}
+              aria-expanded={showTabletControls}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                showTabletControls
+                  ? 'border-neutral-900 bg-neutral-900 text-white'
+                  : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Session</span>
+              {showTabletControls ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Expandable Session & Admin Toolbar for Tablet/Mobile (< xl) */}
+        {showTabletControls && (
+          <div className="mt-3 border-t border-neutral-200 pt-3.5 xl:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-neutral-800">{state.sessionName}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">Round {state.round}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {winnerCount} winner{winnerCount === 1 ? '' : 's'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{user.username}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onLogout()}
+                className="font-semibold text-neutral-600 hover:text-[#B91C1C] hover:underline cursor-pointer"
+              >
+                Sign out
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={sessionInput}
+                  disabled={state.adminLocked}
+                  onChange={(e) => setSessionInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && sessionInput.trim()) {
+                      onRenameSession(sessionInput);
+                    }
+                  }}
+                  aria-label="Session Name"
+                  className="w-44 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-900 focus:border-neutral-400 focus:outline-none disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  disabled={state.adminLocked || !sessionInput.trim()}
+                  onClick={() => onRenameSession(sessionInput)}
+                  className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  Rename
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={state.adminLocked}
+                onClick={() => onUpdateSettings({ soundEnabled: !state.soundEnabled })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                {state.soundEnabled ? (
+                  <Volume2 className="h-3.5 w-3.5 text-[#065F46]" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-neutral-400" />
+                )}
+                {state.soundEnabled ? 'Sound On' : 'Sound Off'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowDevices(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 whitespace-nowrap tabular-nums cursor-pointer"
+              >
+                <Monitor className="h-3.5 w-3.5 text-[#065F46]" />
+                Devices ({state.connectedDevices.length})
+              </button>
+
+              <button
+                type="button"
+                disabled={state.adminLocked}
+                onClick={() => setShowSettings(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                Settings
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleAdminLock}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                  state.adminLocked
+                    ? 'border-[#B91C1C] bg-red-50 text-[#B91C1C]'
+                    : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                }`}
+              >
+                {state.adminLocked ? (
+                  <>
+                    <Unlock className="h-3.5 w-3.5" />
+                    Unlock Admin
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3.5 w-3.5" />
+                    Lock Admin
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Main Workspace: Master Caller Board (Left) + Winning Pattern (Right) */}
       <section className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-12 items-start">
         {/* Master Caller Board */}
         <div className="rounded-xl border border-neutral-200 bg-white p-5 xl:col-span-7">
-          <div className="mb-4 flex items-start justify-between gap-4">
+          <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between xl:gap-4">
             <div>
-              <h2 className="font-display text-sm font-bold text-neutral-900">
+              <h2 className="font-display text-base font-bold text-neutral-900 xl:text-sm">
                 Master Caller Board (1–75)
               </h2>
               <p className="mt-0.5 text-xs text-neutral-500">
@@ -467,24 +651,24 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
               type="button"
               disabled={state.adminLocked || state.calledNumbers.length === 0}
               onClick={() => onResetCalls()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex w-full items-center justify-start gap-2 rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer xl:w-auto xl:justify-center xl:px-3 xl:py-1.5"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Calls
             </button>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2 sm:space-y-2.5 xl:space-y-2">
             {BINGO_COLUMNS.map((letter, rowIdx) => {
               const [start, end] = COLUMN_RANGES[rowIdx];
               const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
 
               return (
                 <div key={letter} className="flex items-center gap-1.5 sm:gap-2">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#065F46] font-display text-xs font-bold text-white">
+                  <div className="flex h-9 w-9 sm:h-10 sm:w-10 xl:h-9 xl:w-9 shrink-0 items-center justify-center rounded-lg bg-[#065F46] font-display text-xs sm:text-sm xl:text-xs font-bold text-white">
                     {letter}
                   </div>
-                  <div className="grid flex-1 grid-cols-5 gap-1 sm:grid-cols-15">
+                  <div className="grid flex-1 grid-cols-5 gap-1.5 sm:grid-cols-15 sm:gap-1.5 xl:gap-1">
                     {nums.map((num) => {
                       const isCalled = calledSet.has(num);
                       const isLatest = num === latestBall;
@@ -494,7 +678,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
                           type="button"
                           disabled={state.adminLocked}
                           onClick={() => onToggleBall(num)}
-                          className={`flex h-9 items-center justify-center rounded-md border font-mono text-xs font-semibold tabular-nums transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                          className={`flex h-9 sm:h-10 xl:h-9 items-center justify-center rounded-lg xl:rounded-md border font-mono text-xs sm:text-[13px] xl:text-xs font-semibold tabular-nums transition-colors cursor-pointer disabled:cursor-not-allowed ${
                             isLatest
                               ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
                               : isCalled
@@ -516,7 +700,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
         {/* Winning Pattern Selector */}
         <div className="rounded-xl border border-neutral-200 bg-white p-5 xl:col-span-5">
           <div>
-            <h2 className="font-display text-sm font-bold text-neutral-900">Winning Pattern</h2>
+            <h2 className="font-display text-base font-bold text-neutral-900 xl:text-sm">Winning Pattern</h2>
             <p className="mt-0.5 text-xs text-neutral-500">
               Select the active rule used to evaluate Winners, 1 Away, and 3 to Go cards.
             </p>
@@ -567,7 +751,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
           </div>
 
           {/* Pattern Grid */}
-          <div className="mt-3 grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-0.5">
+          <div className="mt-3 grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-0.5 md:grid-cols-3 xl:grid-cols-2">
             {patternLists[patternTab].map((pat) => {
               const isSelected = state.activePatternId === pat.id;
               return (
