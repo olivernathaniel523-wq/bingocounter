@@ -1,0 +1,6 @@
+{
+  "name": "Grand Hall Bingo",
+  "description": "Real-time Bingo card checker, live caller board, winning pattern evaluator, and printable card designer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
