@@ -57,6 +57,8 @@ export interface ConnectedDevice {
   role: 'checker' | 'admin';
   connectedAt: number;
   label: string;
+  userId?: string;
+  isCurrentDevice?: boolean;
 }
 
 export type AutoDrawInterval = 0 | 5 | 10 | 15;

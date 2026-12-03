@@ -26,6 +26,8 @@ export default function App() {
     resendVerificationEmail,
     refreshEmailVerification,
     logout,
+    revokeDeviceSession,
+    revokeAllOtherDevices,
     grantAdminByUid,
     renameSession,
     updateSettings,
@@ -83,6 +85,10 @@ export default function App() {
     (error!.toLowerCase().includes('quota') ||
       error!.toLowerCase().includes('resource-exhausted'));
 
+  const isRevokedNotice = Boolean(error?.includes('no longer authorized'));
+  const showGlobalBanner =
+    Boolean(error) && !(activeTab === 'admin' && user?.role === 'admin');
+
   return (
     <div className="min-h-screen bg-[#F7F7F5] text-neutral-900">
       <TopNav
@@ -94,11 +100,13 @@ export default function App() {
         allCalled={state.calledNumbers.length >= 75}
       />
 
-      {error && activeTab === 'checker' && (
+      {showGlobalBanner && error && (
         <div className="mx-auto max-w-[1380px] px-4 pt-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#B91C1C] sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="font-semibold">Firestore notice: {error}</div>
+              <div className="font-semibold">
+                {isRevokedNotice ? error : `Firestore notice: ${error}`}
+              </div>
               {isQuotaError && (
                 <div className="mt-0.5 text-[11px] text-red-900/80">
                   The Firebase Spark free tier daily quota has been reached. Quotas reset daily at midnight Pacific Time, or you can upgrade your project plan in the{' '}
@@ -168,6 +176,13 @@ export default function App() {
               >
                 I Verified · Refresh
               </button>
+              <button
+                type="button"
+                onClick={() => logout()}
+                className="rounded-lg border border-red-200 bg-white px-3 py-1.5 font-semibold text-[#B91C1C] hover:bg-red-50 cursor-pointer"
+              >
+                Sign Out
+              </button>
             </div>
           </div>
         </div>
@@ -207,7 +222,7 @@ export default function App() {
               Hall Admin Role Required
             </h1>
             <p className="mt-1.5 text-xs text-neutral-600 leading-relaxed">
-              You are currently signed in as <strong>{user.username}</strong> (Player). Share your Firebase UID below with an existing Hall Admin so they can grant you access in Session Settings, or switch accounts.
+              You are currently signed in as <strong>{user.username}</strong> (Player), which is not authorized for Admin Control on this device. Share your Firebase UID with an existing Hall Admin or log out this session.
             </p>
 
             <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-left">
@@ -247,9 +262,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => logout()}
-                className="rounded-lg bg-[#171717] px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 cursor-pointer"
+                className="rounded-lg bg-[#B91C1C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991B1B] cursor-pointer"
               >
-                Sign Out & Switch
+                Log Out Session
               </button>
             </div>
           </div>
@@ -259,6 +274,8 @@ export default function App() {
           state={state}
           user={user}
           onGrantAdmin={grantAdminByUid}
+          onRevokeDevice={revokeDeviceSession}
+          onRevokeAllOtherDevices={revokeAllOtherDevices}
           onLogout={logout}
           error={error}
           onClearError={clearError}

@@ -7,6 +7,7 @@ import {
   Download,
   FileUp,
   Laptop,
+  LogOut,
   Printer,
   RefreshCw,
   ShieldCheck,
@@ -1099,39 +1100,102 @@ export const ImportCardsModal: React.FC<{
  * ============================================================================ */
 export const DevicesModal: React.FC<{
   devices: ConnectedDevice[];
+  onRevokeDevice: (deviceId: string) => Promise<unknown>;
+  onRevokeAllOtherDevices: () => Promise<unknown>;
   onClose: () => void;
-}> = ({ devices, onClose }) => {
+}> = ({ devices, onRevokeDevice, onRevokeAllOtherDevices, onClose }) => {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [revokingAll, setRevokingAll] = useState(false);
+  const hasOtherDevices = devices.some((d) => !d.isCurrentDevice);
+
+  const handleRevokeOne = async (deviceId: string) => {
+    setBusyId(deviceId);
+    try {
+      await onRevokeDevice(deviceId);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRevokeAllOthers = async () => {
+    setRevokingAll(true);
+    try {
+      await onRevokeAllOtherDevices();
+    } finally {
+      setRevokingAll(false);
+    }
+  };
+
   return (
     <ModalShell
       title={`Connected Devices (${devices.length})`}
-      subtitle="Live Firestore clients synchronized with this Bingo hall session."
+      subtitle="Manage active devices and log out unauthorized sessions immediately."
       onClose={onClose}
-      maxWidth="max-w-md"
+      maxWidth="max-w-lg"
     >
       {devices.length === 0 ? (
         <p className="text-xs text-neutral-500">No active connections detected.</p>
       ) : (
-        <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
-          {devices.map((dev) => (
-            <div key={dev.id} className="flex items-center justify-between px-4 py-3">
-              <div className="flex items-center gap-3">
-                {dev.label.startsWith('Mobile') ? (
-                  <Smartphone className="h-4 w-4 text-neutral-500" />
-                ) : (
-                  <Laptop className="h-4 w-4 text-neutral-500" />
-                )}
-                <div>
-                  <div className="text-xs font-semibold text-neutral-900">{dev.label}</div>
-                  <div className="font-mono text-[11px] text-neutral-500">
-                    Connected {new Date(dev.connectedAt).toLocaleTimeString()}
+        <div className="space-y-4">
+          <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
+            {devices.map((dev) => (
+              <div key={dev.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {dev.label.includes('(Mobile)') ? (
+                    <Smartphone className="h-4 w-4 shrink-0 text-neutral-500" />
+                  ) : (
+                    <Laptop className="h-4 w-4 shrink-0 text-neutral-500" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold text-neutral-900">
+                        {dev.label}
+                      </span>
+                      {dev.isCurrentDevice && (
+                        <span className="text-[11px] font-semibold text-[#065F46] whitespace-nowrap">
+                          · This device
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] text-neutral-500">
+                      {dev.role === 'admin' ? 'Admin Control' : 'Card Checker'} ·{' '}
+                      {new Date(dev.connectedAt).toLocaleTimeString()}
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  disabled={busyId === dev.id || revokingAll}
+                  onClick={() => handleRevokeOne(dev.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#B91C1C] transition-colors hover:bg-red-50 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogOut className="h-3 w-3" />
+                  {busyId === dev.id
+                    ? 'Signing out...'
+                    : dev.isCurrentDevice
+                      ? 'Sign Out'
+                      : 'Log Out Device'}
+                </button>
               </div>
-              <span className="text-xs font-medium text-[#065F46]">
-                {dev.role === 'admin' ? 'Admin Control' : 'Card Checker'}
+            ))}
+          </div>
+
+          {hasOtherDevices && (
+            <div className="flex items-center justify-between gap-3 border-t border-neutral-200 pt-3">
+              <span className="text-xs text-neutral-500">
+                Sign out every other device except this browser.
               </span>
+              <button
+                type="button"
+                disabled={revokingAll}
+                onClick={handleRevokeAllOthers}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#B91C1C] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#991B1B] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                {revokingAll ? 'Logging Out...' : 'Log Out All Other Devices'}
+              </button>
             </div>
-          ))}
+          )}
         </div>
       )}
     </ModalShell>

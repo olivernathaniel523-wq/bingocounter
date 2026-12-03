@@ -390,6 +390,8 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
             role: d.role === 'admin' ? 'admin' : 'checker',
             connectedAt: timestampToMs(d.lastSeenAt),
             label: typeof d.label === 'string' ? d.label : docSnap.id,
+            userId: typeof d.userId === 'string' ? d.userId : undefined,
+            isCurrentDevice: docSnap.id === deviceIdRef.current,
           };
         });
         setState((prev) => ({ ...prev, connectedDevices }));
@@ -405,6 +407,8 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
     const fbUser = auth.currentUser;
     if (!user || !fbUser || !fbUser.emailVerified) return;
 
+    let isMounted = true;
+    let unsubSelf: (() => void) | null = null;
     const devId = deviceIdRef.current;
     const devRef = doc(db, 'devices', devId);
     const label = `${user.username} (${/Mobile|Android|iPhone/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop'})`.slice(
@@ -412,24 +416,45 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
       64,
     );
 
-    const writePresence = async (active: boolean) => {
+    const registerAndWatchDevice = async () => {
       try {
         await setDoc(devRef, {
           deviceId: devId,
           label,
           role: activeRole,
           userId: fbUser.uid,
-          active,
+          active: true,
           lastSeenAt: serverTimestamp(),
         });
+        if (!isMounted) return;
+
+        unsubSelf = onSnapshot(devRef, (snap) => {
+          if (!isMounted) return;
+          const data = snap.data();
+          if (!snap.exists() || data?.active === false) {
+            isMounted = false;
+            setError(
+              'Your session on this device was logged out because this device is no longer authorized.',
+            );
+            signOut(auth).catch(() => {});
+          }
+        });
       } catch {
-        // Ignore cleanup errors on unload
+        // Ignore presence registration errors
       }
     };
 
-    writePresence(true);
-    return () => {
+    registerAndWatchDevice();
+
+    const handlePageHide = () => {
       deleteDoc(devRef).catch(() => {});
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('pagehide', handlePageHide);
+      if (unsubSelf) unsubSelf();
     };
   }, [user, activeRole]);
 
@@ -565,6 +590,41 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
     await deleteDoc(doc(db, 'devices', devId)).catch(() => {});
     await signOut(auth);
   }, []);
+
+  const revokeDeviceSession = useCallback(
+    async (targetDeviceId: string) => {
+      if (targetDeviceId === deviceIdRef.current) {
+        await logout();
+        return;
+      }
+      const ref = doc(db, 'devices', sanitizeId(targetDeviceId, 64));
+      try {
+        await deleteDoc(ref);
+      } catch (err) {
+        setError(extractReadableError(err));
+        handleFirestoreError(err, OperationType.DELETE, `devices/${targetDeviceId}`);
+      }
+    },
+    [logout],
+  );
+
+  const revokeAllOtherDevices = useCallback(async () => {
+    const others = state.connectedDevices.filter((d) => d.id !== deviceIdRef.current);
+    if (others.length === 0) return;
+    const CHUNK = 400;
+    for (let i = 0; i < others.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      for (const dev of others.slice(i, i + CHUNK)) {
+        batch.delete(doc(db, 'devices', dev.id));
+      }
+      try {
+        await batch.commit();
+      } catch (err) {
+        setError(extractReadableError(err));
+        handleFirestoreError(err, OperationType.DELETE, 'devices');
+      }
+    }
+  }, [state.connectedDevices]);
 
   const grantAdminByUid = useCallback(async (targetUid: string, targetEmail: string) => {
     const uid = auth.currentUser?.uid;
@@ -918,6 +978,8 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
     resendVerificationEmail,
     refreshEmailVerification,
     logout,
+    revokeDeviceSession,
+    revokeAllOtherDevices,
     grantAdminByUid,
     renameSession,
     updateSettings,
