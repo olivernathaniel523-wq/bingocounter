@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, LogIn, UserPlus, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, EyeOff, LogIn, RefreshCw, UserPlus, X } from 'lucide-react';
+import { FIREBASE_PROJECT_ID } from '../lib/firebase.ts';
 
 interface AuthPanelProps {
   initialMode?: 'login' | 'signup';
@@ -31,6 +32,30 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
+
+  const unauthorizedDomainMatch = error?.startsWith('unauthorized-domain:')
+    ? error.split(':')[1]
+    : error?.includes('unauthorized-domain')
+      ? typeof window !== 'undefined'
+        ? window.location.hostname
+        : ''
+      : null;
+
+  const displayError = error?.startsWith('unauthorized-domain:')
+    ? error.split(':').slice(2).join(':')
+    : error;
+
+  const handleCopyDomain = async () => {
+    if (!unauthorizedDomainMatch) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedDomainMatch);
+      setCopiedDomain(true);
+      setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // Ignore clipboard error
+    }
+  };
 
   const handleGoogle = async () => {
     setError(null);
@@ -255,10 +280,57 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           </div>
         )}
 
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-[#B91C1C]">
-            <div>{error}</div>
-            {mode === 'signup' && error.toLowerCase().includes('already exists') && (
+        {displayError && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-[#B91C1C]">
+            <div>{displayError}</div>
+
+            {unauthorizedDomainMatch && (
+              <div className="mt-2 space-y-2 border-t border-red-200/80 pt-2 text-[11px] text-red-950">
+                <div className="flex items-center justify-between gap-2 rounded border border-red-200 bg-white px-2.5 py-1.5">
+                  <span className="truncate font-mono font-semibold text-neutral-900">
+                    {unauthorizedDomainMatch}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyDomain}
+                    className="inline-flex items-center gap-1 rounded border border-neutral-200 bg-neutral-50 px-2 py-0.5 font-semibold text-neutral-700 hover:bg-neutral-100 shrink-0 cursor-pointer"
+                  >
+                    {copiedDomain ? (
+                      <>
+                        <Check className="h-3 w-3 text-[#065F46]" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#065F46] underline hover:text-emerald-900"
+                  >
+                    Open Firebase Authorized Domains
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="inline-flex items-center gap-1 font-semibold text-neutral-700 underline hover:text-neutral-900 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Refresh Page
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {mode === 'signup' && displayError.toLowerCase().includes('already exists') && (
               <button
                 type="button"
                 onClick={() => {

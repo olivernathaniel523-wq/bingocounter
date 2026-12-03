@@ -246,7 +246,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
       )}
 
       {/* Session Title & Admin Toolbar */}
-      <section className="flex flex-col gap-4 border-b border-neutral-200 pb-5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="flex flex-col gap-4 border-b border-neutral-200 pb-5 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
             <span>Admin Control</span>
@@ -361,8 +361,8 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
 
       {/* Caller Action Strip */}
       <section className="mt-5 rounded-xl border border-neutral-200 bg-white px-5 py-3.5">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3.5">
+        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div
               className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-full border-2 font-mono tabular-nums ${
                 latestBall !== null
@@ -381,7 +381,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
                 <span className="text-sm">-</span>
               )}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xs text-neutral-500">
                 {latestBall !== null
                   ? `Last called · ${state.calledNumbers.length} of 75 drawn`
@@ -447,9 +447,9 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
       </section>
 
       {/* Main Workspace: Master Caller Board (Left) + Winning Pattern (Right) */}
-      <section className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+      <section className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-12 items-start">
         {/* Master Caller Board */}
-        <div className="rounded-xl border border-neutral-200 bg-white p-5 lg:col-span-7">
+        <div className="rounded-xl border border-neutral-200 bg-white p-5 xl:col-span-7">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <h2 className="font-display text-sm font-bold text-neutral-900">
@@ -510,7 +510,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
         </div>
 
         {/* Winning Pattern Selector */}
-        <div className="rounded-xl border border-neutral-200 bg-white p-5 lg:col-span-5">
+        <div className="rounded-xl border border-neutral-200 bg-white p-5 xl:col-span-5">
           <div>
             <h2 className="font-display text-sm font-bold text-neutral-900">Winning Pattern</h2>
             <p className="mt-0.5 text-xs text-neutral-500">
@@ -615,9 +615,9 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
       </section>
 
       {/* Bottom Workspace: Verification Claims (Left) + Registered Cards (Right) */}
-      <section className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+      <section className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-12 items-start">
         {/* Verification Claims */}
-        <div className="rounded-xl border border-neutral-200 bg-white p-5 lg:col-span-4">
+        <div className="rounded-xl border border-neutral-200 bg-white p-5 xl:col-span-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="font-display text-sm font-bold text-neutral-900">
@@ -728,7 +728,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
         </div>
 
         {/* Registered Cards Table */}
-        <div className="rounded-xl border border-neutral-200 bg-white p-5 lg:col-span-8">
+        <div className="rounded-xl border border-neutral-200 bg-white p-5 xl:col-span-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 className="font-display text-sm font-bold text-neutral-900">

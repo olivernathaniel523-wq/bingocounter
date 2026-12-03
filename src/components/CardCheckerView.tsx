@@ -163,7 +163,7 @@ export const CardCheckerView: React.FC<CardCheckerViewProps> = ({
 
       {/* Top Live Status Banner */}
       <section className="rounded-xl border border-neutral-200 bg-white px-5 py-4 sm:px-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           {/* Left: Latest Ball & Session Meta */}
           <div className="flex items-center gap-4">
             <div

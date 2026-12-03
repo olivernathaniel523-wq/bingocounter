@@ -456,8 +456,27 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
 
   // Auth Actions
   const loginWithGoogle = useCallback(async () => {
-    const cred = await signInWithPopup(auth, googleProvider);
-    return cred.user;
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      return cred.user;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        throw new Error(
+          `unauthorized-domain:${host}:Google Sign-In requires "${host}" to be listed under Authorized domains in Firebase Console.`,
+        );
+      }
+      if (msg.includes('popup-blocked')) {
+        throw new Error(
+          'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.',
+        );
+      }
+      if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
+        throw new Error('Google sign-in was cancelled before completing.');
+      }
+      throw err;
+    }
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
