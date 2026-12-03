@@ -34,7 +34,6 @@ import {
   BingoSessionState,
   ClaimStatus,
   PatternCategory,
-  UserRole,
   VerificationClaim,
 } from '../types/bingo.ts';
 import {
@@ -42,7 +41,6 @@ import {
   CardDesignerModal,
   DevicesModal,
   ImportCardsModal,
-  PinUnlockModal,
   SettingsModal,
 } from './Modals.tsx';
 import { PatternMiniGrid } from './PatternMiniGrid.tsx';
@@ -50,9 +48,7 @@ import { PatternMiniGrid } from './PatternMiniGrid.tsx';
 interface AdminControlViewProps {
   state: BingoSessionState;
   user: AuthUser;
-  usersList: AuthUser[];
-  onFetchUsers: () => Promise<AuthUser[]>;
-  onUpdateUserRole: (userId: string, role: UserRole) => Promise<AuthUser[]>;
+  onGrantAdmin: (uid: string, email: string) => Promise<unknown>;
   onLogout: () => Promise<void>;
   error: string | null;
   onClearError: () => void;
@@ -62,8 +58,6 @@ interface AdminControlViewProps {
     centerFreeEnabled?: boolean;
     autoDrawIntervalSec?: AutoDrawInterval;
     adminLocked?: boolean;
-    adminPin?: string;
-    pin?: string;
     newRound?: boolean;
     round?: number;
   }) => Promise<unknown>;
@@ -87,9 +81,7 @@ interface AdminControlViewProps {
 export const AdminControlView: React.FC<AdminControlViewProps> = ({
   state,
   user,
-  usersList,
-  onFetchUsers,
-  onUpdateUserRole,
+  onGrantAdmin,
   onLogout,
   error,
   onClearError,
@@ -113,7 +105,6 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
   const [patternTab, setPatternTab] = useState<PatternCategory>('classic');
   const [showDevices, setShowDevices] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showPinUnlock, setShowPinUnlock] = useState(false);
   const [showDesigner, setShowDesigner] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showAddCustom, setShowAddCustom] = useState(false);
@@ -202,15 +193,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
   };
 
   const handleToggleAdminLock = () => {
-    if (state.adminLocked) {
-      if (state.hasAdminPin) {
-        setShowPinUnlock(true);
-      } else {
-        onUpdateSettings({ adminLocked: false });
-      }
-    } else {
-      onUpdateSettings({ adminLocked: true });
-    }
+    onUpdateSettings({ adminLocked: !state.adminLocked });
   };
 
   const inspectEvaluation = useMemo(() => {
@@ -233,12 +216,29 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
   return (
     <main className="mx-auto max-w-[1380px] px-4 py-6 sm:px-6 lg:px-8">
       {error && (
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-[#B91C1C]">
-          <span>{error}</span>
+        <div className="mb-4 flex flex-col gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#B91C1C] sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="font-semibold">Firestore notice: {error}</div>
+            {(error.toLowerCase().includes('quota') ||
+              error.toLowerCase().includes('resource-exhausted')) && (
+              <div className="mt-0.5 text-[11px] text-red-900/80">
+                The Firebase Spark free tier daily quota has been reached. Quotas reset daily at midnight Pacific Time, or you can upgrade your project plan in the{' '}
+                <a
+                  href="https://console.firebase.google.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold underline"
+                >
+                  Firebase Console
+                </a>
+                .
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClearError}
-            className="font-semibold hover:underline cursor-pointer"
+            className="self-start font-semibold hover:underline sm:self-auto cursor-pointer"
           >
             Dismiss
           </button>
@@ -929,23 +929,11 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
           round={state.round}
           centerFreeEnabled={state.centerFreeEnabled}
           autoDrawIntervalSec={state.autoDrawIntervalSec}
-          hasAdminPin={state.hasAdminPin}
           currentUserId={user.id}
-          usersList={usersList}
-          onFetchUsers={onFetchUsers}
-          onUpdateUserRole={onUpdateUserRole}
           onClose={() => setShowSettings(false)}
           onUpdateSettings={onUpdateSettings}
+          onGrantAdmin={onGrantAdmin}
           onClearClaims={onClearClaims}
-        />
-      )}
-
-      {showPinUnlock && (
-        <PinUnlockModal
-          onClose={() => setShowPinUnlock(false)}
-          onUnlock={async (pin) => {
-            await onUpdateSettings({ adminLocked: false, pin });
-          }}
         />
       )}
 

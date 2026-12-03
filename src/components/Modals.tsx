@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Award,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   FileUp,
   Laptop,
-  Lock,
   Printer,
   RefreshCw,
+  ShieldCheck,
   Smartphone,
   Upload,
   X,
@@ -19,18 +21,15 @@ import {
   formatBallLabel,
   generateCardBatch,
   generateValidBingoGrid,
-  isCellMarked,
   nextCardId,
   validateBingoGrid,
 } from '../lib/bingoEngine.ts';
 import { getPatternById } from '../lib/patterns.ts';
 import { exportCardsToPdf, parseGridFromText, parseImportedCardFile } from '../lib/pdfTools.ts';
 import {
-  AuthUser,
   AutoDrawInterval,
   BingoCard,
   ConnectedDevice,
-  UserRole,
 } from '../types/bingo.ts';
 
 interface ModalShellProps {
@@ -1105,7 +1104,7 @@ export const DevicesModal: React.FC<{
   return (
     <ModalShell
       title={`Connected Devices (${devices.length})`}
-      subtitle="Live WebSocket clients synchronized with this Bingo hall session."
+      subtitle="Live Firestore clients synchronized with this Bingo hall session."
       onClose={onClose}
       maxWidth="max-w-md"
     >
@@ -1146,67 +1145,69 @@ export const SettingsModal: React.FC<{
   round: number;
   centerFreeEnabled: boolean;
   autoDrawIntervalSec: AutoDrawInterval;
-  hasAdminPin: boolean;
   currentUserId?: string;
-  usersList: AuthUser[];
-  onFetchUsers: () => Promise<AuthUser[]>;
-  onUpdateUserRole: (userId: string, role: UserRole) => Promise<AuthUser[]>;
   onClose: () => void;
   onUpdateSettings: (patch: {
     round?: number;
     newRound?: boolean;
     centerFreeEnabled?: boolean;
     autoDrawIntervalSec?: AutoDrawInterval;
-    adminPin?: string;
   }) => Promise<unknown>;
+  onGrantAdmin: (uid: string, email: string) => Promise<unknown>;
   onClearClaims: () => Promise<unknown>;
 }> = ({
   round,
   centerFreeEnabled,
   autoDrawIntervalSec,
-  hasAdminPin,
   currentUserId,
-  usersList,
-  onFetchUsers,
-  onUpdateUserRole,
   onClose,
   onUpdateSettings,
+  onGrantAdmin,
   onClearClaims,
 }) => {
-  const [pinInput, setPinInput] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [pinMsg, setPinMsg] = useState<string | null>(null);
-  const [roleError, setRoleError] = useState<string | null>(null);
+  const [targetUid, setTargetUid] = useState('');
+  const [targetEmail, setTargetEmail] = useState('');
+  const [granting, setGranting] = useState(false);
+  const [grantMsg, setGrantMsg] = useState<string | null>(null);
+  const [grantError, setGrantError] = useState<string | null>(null);
+  const [copiedUid, setCopiedUid] = useState(false);
 
-  useEffect(() => {
-    onFetchUsers().catch(() => {});
-  }, [onFetchUsers]);
-
-  const handleSavePin = async () => {
-    setSaving(true);
-    setPinMsg(null);
+  const handleCopyUid = async () => {
+    if (!currentUserId) return;
     try {
-      await onUpdateSettings({ adminPin: pinInput });
-      setPinInput('');
-      setPinMsg(pinInput.trim() ? 'Admin lock PIN updated.' : 'Admin lock PIN cleared.');
-    } finally {
-      setSaving(false);
+      await navigator.clipboard.writeText(currentUserId);
+      setCopiedUid(true);
+      setTimeout(() => setCopiedUid(false), 2000);
+    } catch {
+      // Ignore clipboard failures
     }
   };
 
-  const handleRoleToggle = async (target: AuthUser) => {
-    setRoleError(null);
+  const handleGrantAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGrantMsg(null);
+    setGrantError(null);
+    if (!targetUid.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail.trim())) {
+      setGrantError('Enter both a valid Firebase UID and email address.');
+      return;
+    }
+    setGranting(true);
     try {
-      await onUpdateUserRole(target.id, target.role === 'admin' ? 'player' : 'admin');
+      await onGrantAdmin(targetUid.trim(), targetEmail.trim());
+      setGrantMsg(`Hall Admin access granted to ${targetEmail.trim()}.`);
+      setTargetUid('');
+      setTargetEmail('');
     } catch (err) {
-      setRoleError(err instanceof Error ? err.message : 'Unable to update role.');
+      setGrantError(err instanceof Error ? err.message : 'Unable to grant Hall Admin access.');
+    } finally {
+      setGranting(false);
     }
   };
 
   return (
     <ModalShell
       title="Session Settings"
-      subtitle="Manage rounds, rules, auto-draw timing, admin PIN, and user roles."
+      subtitle="Manage rounds, rules, auto-draw timing, and Hall Admin permissions."
       onClose={onClose}
       maxWidth="max-w-lg"
     >
@@ -1270,72 +1271,79 @@ export const SettingsModal: React.FC<{
           </div>
         </div>
 
-        <div className="rounded-xl border border-neutral-200 p-4">
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-semibold text-neutral-900">Admin Lock PIN (Optional)</div>
-            <span className="text-[11px] font-medium text-neutral-500">
-              {hasAdminPin ? 'PIN active' : 'No PIN set'}
-            </span>
+        {/* Grant Hall Admin Access */}
+        <div className="rounded-xl border border-neutral-200 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
+                <ShieldCheck className="h-4 w-4 text-[#065F46]" />
+                Grant Hall Admin Access
+              </div>
+              <div className="mt-0.5 text-xs text-neutral-500">
+                Promote another verified user by entering their Firebase UID and email address.
+              </div>
+            </div>
           </div>
-          <div className="mt-1 text-xs text-neutral-500">
-            Require a PIN to unlock Admin Control when locked. Submit blank to clear.
-          </div>
-          <div className="mt-2.5 flex gap-2">
-            <input
-              type="password"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder={hasAdminPin ? 'Enter new PIN or leave blank to clear...' : 'Enter 4–8 digit PIN...'}
-              className="flex-1 rounded-lg border border-neutral-200 px-3 py-1.5 font-mono text-xs"
-            />
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSavePin}
-              className="rounded-lg border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 cursor-pointer"
-            >
-              Save PIN
-            </button>
-          </div>
-          {pinMsg && <p className="mt-1.5 text-[11px] text-[#065F46]">{pinMsg}</p>}
-        </div>
 
-        {/* Registered Accounts & Roles */}
-        <div className="rounded-xl border border-neutral-200 p-4">
-          <div className="text-sm font-semibold text-neutral-900">
-            Accounts & Roles ({usersList.length})
-          </div>
-          <div className="mt-1 text-xs text-neutral-500">
-            Promote players to Hall Admin or manage existing callers.
-          </div>
-          {roleError && <p className="mt-2 text-xs text-[#B91C1C]">{roleError}</p>}
-          <div className="mt-3 max-h-44 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200">
-            {usersList.length === 0 ? (
-              <div className="p-3 text-xs text-neutral-500">Loading accounts...</div>
-            ) : (
-              usersList.map((u) => (
-                <div key={u.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-neutral-900">
-                      {u.username} {u.id === currentUserId ? '(You)' : ''}
-                    </div>
-                    <div className="truncate text-[11px] text-neutral-500">{u.email}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRoleToggle(u)}
-                    className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                      u.role === 'admin'
-                        ? 'border-emerald-200 bg-emerald-50 text-[#065F46]'
-                        : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
-                    }`}
-                  >
-                    {u.role === 'admin' ? 'Hall Admin' : 'Player · Promote'}
-                  </button>
+          {currentUserId && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-neutral-500">Your Firebase UID</div>
+                <div className="truncate font-mono text-xs font-semibold text-neutral-800">
+                  {currentUserId}
                 </div>
-              ))
-            )}
-          </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyUid}
+                className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-neutral-700 hover:bg-neutral-100 shrink-0 cursor-pointer"
+              >
+                {copiedUid ? (
+                  <>
+                    <Check className="h-3 w-3 text-[#065F46]" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={handleGrantAdmin} className="space-y-2.5">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input
+                type="text"
+                value={targetUid}
+                onChange={(e) => setTargetUid(e.target.value)}
+                placeholder="Firebase User UID"
+                className="w-full rounded-lg border border-neutral-200 px-3 py-1.5 font-mono text-xs text-neutral-900 focus:border-neutral-400 focus:outline-none"
+              />
+              <input
+                type="email"
+                value={targetEmail}
+                onChange={(e) => setTargetEmail(e.target.value)}
+                placeholder="co-caller@example.com"
+                className="w-full rounded-lg border border-neutral-200 px-3 py-1.5 text-xs text-neutral-900 focus:border-neutral-400 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-xs">
+                {grantError && <span className="text-[#B91C1C]">{grantError}</span>}
+                {grantMsg && <span className="text-[#065F46] font-medium">{grantMsg}</span>}
+              </div>
+              <button
+                type="submit"
+                disabled={granting}
+                className="rounded-lg border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                {granting ? 'Granting...' : 'Grant Admin'}
+              </button>
+            </div>
+          </form>
         </div>
 
         <div className="flex items-center justify-between border-t border-neutral-200 pt-4">
@@ -1357,68 +1365,6 @@ export const SettingsModal: React.FC<{
           </button>
         </div>
       </div>
-    </ModalShell>
-  );
-};
-
-/* ============================================================================
- * 8. Unlock Admin Modal
- * ============================================================================ */
-export const PinUnlockModal: React.FC<{
-  onClose: () => void;
-  onUnlock: (pin: string) => Promise<void>;
-}> = ({ onClose, onUnlock }) => {
-  const [pin, setPin] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setErr(null);
-    try {
-      await onUnlock(pin);
-      onClose();
-    } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Incorrect PIN');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <ModalShell title="Unlock Admin Control" onClose={onClose} maxWidth="max-w-sm">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex items-center gap-2 text-xs text-neutral-600">
-          <Lock className="h-4 w-4 text-neutral-500" />
-          <span>Enter the session Admin PIN to resume editing.</span>
-        </div>
-        <input
-          type="password"
-          autoFocus
-          value={pin}
-          onChange={(e) => setPin(e.target.value)}
-          placeholder="Admin PIN"
-          className="w-full rounded-lg border border-neutral-200 px-3 py-2 font-mono text-sm"
-        />
-        {err && <p className="text-xs text-[#B91C1C]">{err}</p>}
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-neutral-200 px-4 py-2 text-xs font-semibold text-neutral-700 cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={loading}
-            className="rounded-lg bg-[#171717] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-          >
-            {loading ? 'Unlocking...' : 'Unlock'}
-          </button>
-        </div>
-      </form>
     </ModalShell>
   );
 };

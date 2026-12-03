@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'olivernathaniel523@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
+        data.role in ['player', 'admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        isValidId(data.grantedBy) &&
+        data.grantedBy == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    function isValidBingoSession(data) {
+      return data.keys().hasAll([
+          'sessionName', 'round', 'calledNumbers', 'activePatternId',
+          'customMaskFlat', 'centerFreeEnabled', 'autoDrawIntervalSec',
+          'soundEnabled', 'adminLocked', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sessionName', 'round', 'calledNumbers', 'activePatternId',
+          'customMaskFlat', 'centerFreeEnabled', 'autoDrawIntervalSec',
+          'soundEnabled', 'adminLocked', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.sessionName is string && data.sessionName.size() >= 1 && data.sessionName.size() <= 64 &&
+        data.round is int && data.round >= 1 && data.round <= 9999 &&
+        data.calledNumbers is list && data.calledNumbers.size() <= 75 &&
+        (data.calledNumbers.size() == 0 || (data.calledNumbers[0] is int && data.calledNumbers[0] >= 1 && data.calledNumbers[0] <= 75)) &&
+        data.activePatternId is string && data.activePatternId.size() >= 1 && data.activePatternId.size() <= 40 &&
+        data.activePatternId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.customMaskFlat is list && data.customMaskFlat.size() == 25 && data.customMaskFlat[0] is bool &&
+        data.centerFreeEnabled is bool &&
+        data.autoDrawIntervalSec in [0, 5, 10, 15] &&
+        data.soundEnabled is bool &&
+        data.adminLocked is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidBingoCard(data) {
+      return data.keys().hasAll(['id', 'label', 'gridFlat', 'pinned', 'visibility', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'label', 'gridFlat', 'pinned', 'visibility', 'createdBy', 'createdAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 32 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 64 &&
+        data.gridFlat is list && data.gridFlat.size() == 25 && data.gridFlat[0] is int &&
+        data.pinned is bool &&
+        data.visibility == 'public' &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClaim(data) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'cardId', 'label', 'gridFlat', 'round',
+          'patternId', 'patternName', 'isWinner', 'remaining',
+          'totalMatched', 'status', 'deviceLabel', 'submittedBy', 'submittedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sessionId', 'cardId', 'label', 'gridFlat', 'round',
+          'patternId', 'patternName', 'isWinner', 'remaining',
+          'totalMatched', 'status', 'deviceLabel', 'submittedBy', 'submittedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 48 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 32 && data.sessionId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.cardId is string && data.cardId.size() >= 1 && data.cardId.size() <= 32 &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 64 &&
+        data.gridFlat is list && data.gridFlat.size() == 25 && data.gridFlat[0] is int &&
+        data.round is int && data.round >= 1 &&
+        data.patternId is string && data.patternId.size() >= 1 && data.patternId.size() <= 40 && data.patternId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.patternName is string && data.patternName.size() >= 1 && data.patternName.size() <= 40 &&
+        data.isWinner is bool &&
+        data.remaining is int && data.remaining >= 0 && data.remaining <= 25 &&
+        data.totalMatched is int && data.totalMatched >= 0 && data.totalMatched <= 25 &&
+        data.status in ['pending', 'verified', 'rejected'] &&
+        data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 64 &&
+        isValidId(data.submittedBy) &&
+        data.submittedAt is timestamp;
+    }
+
+    function isValidDevice(data) {
+      return data.keys().hasAll(['deviceId', 'label', 'role', 'userId', 'active', 'lastSeenAt']) &&
+        data.keys().hasOnly(['deviceId', 'label', 'role', 'userId', 'active', 'lastSeenAt']) &&
+        data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 64 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 64 &&
+        data.role in ['checker', 'admin'] &&
+        isValidId(data.userId) &&
+        data.active is bool &&
+        data.lastSeenAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'player' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role'])) ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isValidId(userId) && docId == 'info' && isAdmin();
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminGrant(incoming()) && incoming().uid == userId;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && sessionId == 'main';
+      allow list: if false;
+      allow create: if isValidId(sessionId) &&
+        sessionId == 'main' &&
+        isAdmin() &&
+        isValidBingoSession(incoming());
+      allow update: if isValidId(sessionId) &&
+        sessionId == 'main' &&
+        isAdmin() &&
+        isValidBingoSession(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'sessionName', 'round', 'calledNumbers', 'activePatternId',
+          'customMaskFlat', 'centerFreeEnabled', 'autoDrawIntervalSec',
+          'soundEnabled', 'adminLocked', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /cards/{cardId} {
+        allow get: if isValidId(sessionId) && sessionId == 'main' && isValidId(cardId);
+        allow list: if resource.data.visibility == 'public';
+        allow create: if isValidId(sessionId) &&
+          sessionId == 'main' &&
+          isValidId(cardId) &&
+          isAdmin() &&
+          isValidBingoCard(incoming()) &&
+          incoming().id == cardId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId));
+        allow update: if isValidId(sessionId) &&
+          sessionId == 'main' &&
+          isValidId(cardId) &&
+          isValidBingoCard(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().visibility == existing().visibility &&
+          (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'gridFlat', 'pinned'])) ||
+            (
+              isVerifiedUser() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['pinned'])
+            )
+          );
+        allow delete: if isValidId(sessionId) && sessionId == 'main' && isValidId(cardId) && isAdmin();
+      }
+
+      match /claims/{claimId} {
+        allow get: if isValidId(sessionId) &&
+          sessionId == 'main' &&
+          isValidId(claimId) &&
+          isVerifiedUser() &&
+          (existing().submittedBy == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() &&
+          (resource.data.submittedBy == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isValidId(sessionId) &&
+          sessionId == 'main' &&
+          isValidId(claimId) &&
+          isVerifiedUser() &&
+          isValidClaim(incoming()) &&
+          incoming().id == claimId &&
+          incoming().sessionId == sessionId &&
+          incoming().submittedBy == request.auth.uid &&
+          incoming().submittedAt == request.time &&
+          incoming().status == 'pending' &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId));
+        allow update: if isValidId(sessionId) &&
+          sessionId == 'main' &&
+          isValidId(claimId) &&
+          isAdmin() &&
+          isValidClaim(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().submittedBy == existing().submittedBy &&
+          incoming().submittedAt == existing().submittedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+        allow delete: if isValidId(sessionId) && sessionId == 'main' && isValidId(claimId) && isAdmin();
+      }
+    }
+
+    match /devices/{deviceId} {
+      allow get: if isValidId(deviceId);
+      allow list: if resource.data.active == true;
+      allow create: if isValidId(deviceId) &&
+        isVerifiedUser() &&
+        isValidDevice(incoming()) &&
+        incoming().deviceId == deviceId &&
+        incoming().userId == request.auth.uid;
+      allow update: if isValidId(deviceId) &&
+        isVerifiedUser() &&
+        isValidDevice(incoming()) &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().userId == existing().userId &&
+        (isOwner(existing().userId) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['label', 'role', 'active', 'lastSeenAt']);
+      allow delete: if isValidId(deviceId) &&
+        isVerifiedUser() &&
+        (isOwner(existing().userId) || isAdmin());
+    }
+  }
+}

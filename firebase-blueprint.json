@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public display profile for a Grand Hall Bingo user without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["player", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII document storing the user email address.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted admin role assignment record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "grantedBy": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "BingoSession": {
+      "title": "BingoSession",
+      "description": "Live Bingo hall session configuration, called numbers, and active winning pattern.",
+      "type": "object",
+      "properties": {
+        "sessionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "round": {
+          "type": "number"
+        },
+        "calledNumbers": {
+          "type": "array",
+          "description": "Up to 75 called ball integers (1..75)."
+        },
+        "activePatternId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 40
+        },
+        "customMaskFlat": {
+          "type": "array",
+          "description": "25 boolean values representing the 5x5 custom winning pattern."
+        },
+        "centerFreeEnabled": {
+          "type": "boolean"
+        },
+        "autoDrawIntervalSec": {
+          "type": "number"
+        },
+        "soundEnabled": {
+          "type": "boolean"
+        },
+        "adminLocked": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sessionName",
+        "round",
+        "calledNumbers",
+        "activePatternId",
+        "customMaskFlat",
+        "centerFreeEnabled",
+        "autoDrawIntervalSec",
+        "soundEnabled",
+        "adminLocked",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "BingoCardDoc": {
+      "title": "BingoCardDoc",
+      "description": "Registered 5x5 Bingo card stored as a flat 25-number array.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 32
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "gridFlat": {
+          "type": "array",
+          "description": "25 integers representing the 5x5 grid (0 for FREE)."
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "createdBy": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "label", "gridFlat", "pinned", "visibility", "createdBy", "createdAt"]
+    },
+    "VerificationClaimDoc": {
+      "title": "VerificationClaimDoc",
+      "description": "Player-submitted Bingo claim awaiting admin verification.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 48
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 32
+        },
+        "cardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "gridFlat": {
+          "type": "array",
+          "description": "25 integers representing the claimed 5x5 grid."
+        },
+        "round": {
+          "type": "number"
+        },
+        "patternId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 40
+        },
+        "patternName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isWinner": {
+          "type": "boolean"
+        },
+        "remaining": {
+          "type": "number"
+        },
+        "totalMatched": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected"]
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "submittedBy": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "cardId",
+        "label",
+        "gridFlat",
+        "round",
+        "patternId",
+        "patternName",
+        "isWinner",
+        "remaining",
+        "totalMatched",
+        "status",
+        "deviceLabel",
+        "submittedBy",
+        "submittedAt"
+      ]
+    },
+    "DevicePresenceDoc": {
+      "title": "DevicePresenceDoc",
+      "description": "Connected user session presence indicator.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["checker", "admin"]
+        },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["deviceId", "label", "role", "userId", "active", "lastSeenAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public profile metadata for registered users (no PII)."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated private email record readable only by owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Explicit admin privilege documents."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/BingoSession" },
+      "description": "Live Bingo hall session configuration and called balls."
+    },
+    "/sessions/{sessionId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/BingoCardDoc" },
+      "description": "Registered Bingo cards for the hall session."
+    },
+    "/sessions/{sessionId}/claims/{claimId}": {
+      "schema": { "$ref": "#/entities/VerificationClaimDoc" },
+      "description": "Bingo verification claims submitted from the Card Checker."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DevicePresenceDoc" },
+      "description": "Connected client device presence records."
+    }
+  }
+}

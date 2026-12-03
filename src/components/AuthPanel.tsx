@@ -1,55 +1,67 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, KeyRound, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { Eye, EyeOff, LogIn, UserPlus, X } from 'lucide-react';
 
 interface AuthPanelProps {
   initialMode?: 'login' | 'signup';
-  hasAdmin: boolean;
-  passcodeEnabled: boolean;
   contextHint?: string;
-  onLogin: (identifier: string, password: string) => Promise<unknown>;
+  onGoogleLogin: () => Promise<unknown>;
+  onLogin: (email: string, password: string) => Promise<unknown>;
   onSignup: (payload: {
     username: string;
     email: string;
     password: string;
-    adminPasscode?: string;
   }) => Promise<unknown>;
   onSuccess?: () => void;
 }
 
 export const AuthPanel: React.FC<AuthPanelProps> = ({
   initialMode,
-  hasAdmin,
-  passcodeEnabled,
   contextHint,
+  onGoogleLogin,
   onLogin,
   onSignup,
   onSuccess,
 }) => {
-  const [mode, setMode] = useState<'login' | 'signup'>(
-    initialMode ?? (hasAdmin ? 'login' : 'signup'),
-  );
-  const [identifier, setIdentifier] = useState('');
-  const [username, setUsername] = useState('');
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode ?? 'login');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [adminPasscode, setAdminPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleGoogle = async () => {
+    setError(null);
+    setGoogleSubmitting(true);
+    try {
+      await onGoogleLogin();
+      onSuccess?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
     if (mode === 'login') {
-      if (!identifier.trim() || !password) {
-        setError('Please enter your email or username and password.');
+      if (!password) {
+        setError('Please enter your password.');
         return;
       }
       setSubmitting(true);
       try {
-        await onLogin(identifier.trim(), password);
+        await onLogin(email.trim(), password);
         onSuccess?.();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Sign in failed.');
@@ -59,11 +71,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
       return;
     }
 
-    // Sign Up validation
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Please enter a valid email address.');
-      return;
-    }
     const resolvedUsername = username.trim() || email.trim().split('@')[0];
     if (!/^[a-zA-Z0-9._@+\-\s]{2,64}$/.test(resolvedUsername)) {
       setError('Display name must be 2–64 characters.');
@@ -84,7 +91,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         username: resolvedUsername,
         email: email.trim(),
         password,
-        ...(adminPasscode.trim() ? { adminPasscode: adminPasscode.trim() } : {}),
       });
       onSuccess?.();
     } catch (err) {
@@ -97,23 +103,53 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
   return (
     <div className="w-full max-w-md rounded-xl border border-neutral-200 bg-white p-6">
       <div className="mb-5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-bold text-neutral-900">
-            {mode === 'login' ? 'Sign In to Grand Hall Bingo' : 'Create Your Account'}
-          </h2>
-        </div>
+        <h2 className="font-display text-lg font-bold text-neutral-900">
+          {mode === 'login' ? 'Sign In to Grand Hall Bingo' : 'Create Your Account'}
+        </h2>
         <p className="mt-1 text-xs text-neutral-500">
           {contextHint ||
-            (mode === 'login'
-              ? 'Access your caller dashboard, verification queue, and saved cards.'
-              : !hasAdmin
-                ? 'First account registered claims the Hall Admin role automatically.'
-                : 'Register a player or caller account for this session.')}
+            'Access your caller dashboard, claim verification queue, and pinned cards.'}
         </p>
       </div>
 
+      {/* Primary Google Sign-In */}
+      <button
+        type="button"
+        disabled={googleSubmitting || submitting}
+        onClick={handleGoogle}
+        className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-neutral-300 bg-white px-4 py-2.5 text-xs font-semibold text-neutral-900 transition-colors hover:bg-neutral-50 disabled:opacity-50 cursor-pointer"
+      >
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+          />
+        </svg>
+        {googleSubmitting ? 'Connecting with Google...' : 'Continue with Google'}
+      </button>
+
+      <div className="my-5 flex items-center gap-3">
+        <div className="h-px flex-1 bg-neutral-200" />
+        <span className="text-[11px] font-medium text-neutral-400">
+          Or use Email & Password
+        </span>
+        <div className="h-px flex-1 bg-neutral-200" />
+      </div>
+
       {/* Mode Tabs */}
-      <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-neutral-200 bg-neutral-50 p-1">
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-neutral-200 bg-neutral-50 p-1">
         <button
           type="button"
           onClick={() => {
@@ -146,63 +182,37 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         </button>
       </div>
 
-      {!hasAdmin && mode === 'signup' && (
-        <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-[#065F46]">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            No Hall Admin is registered yet. Creating this account will grant you{' '}
-            <strong>Hall Admin</strong> control.
-          </span>
-        </div>
-      )}
-
       <form onSubmit={handleSubmit} className="space-y-3.5">
-        {mode === 'login' ? (
+        <div>
+          <label className="block text-xs font-medium text-neutral-700 mb-1">
+            Email Address
+          </label>
+          <input
+            type="email"
+            name="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none"
+          />
+        </div>
+
+        {mode === 'signup' && (
           <div>
             <label className="block text-xs font-medium text-neutral-700 mb-1">
-              Email or Username
+              Display Name
             </label>
             <input
               type="text"
-              autoComplete="username"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="you@example.com or username"
+              name="displayName"
+              autoComplete="name"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="e.g. Olivia Garcia (optional)"
               className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none"
             />
           </div>
-        ) : (
-          <>
-            <div>
-              <label className="block text-xs font-medium text-neutral-700 mb-1">
-                Email Address
-              </label>
-              <input
-                type="email"
-                name="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-neutral-700 mb-1">
-                Display Name / Username
-              </label>
-              <input
-                type="text"
-                name="displayName"
-                autoComplete="name"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. Oliver (optional — defaults to email prefix)"
-                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none"
-              />
-            </div>
-          </>
         )}
 
         <div>
@@ -245,31 +255,27 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           </div>
         )}
 
-        {mode === 'signup' && hasAdmin && passcodeEnabled && (
-          <div>
-            <label className="flex items-center gap-1.5 text-xs font-medium text-neutral-700 mb-1">
-              <KeyRound className="h-3.5 w-3.5 text-neutral-400" />
-              Hall Admin Passcode (Optional)
-            </label>
-            <input
-              type="password"
-              value={adminPasscode}
-              onChange={(e) => setAdminPasscode(e.target.value)}
-              placeholder="Leave blank for Player account"
-              className="w-full rounded-lg border border-neutral-200 px-3 py-2 font-mono text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none"
-            />
-          </div>
-        )}
-
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-[#B91C1C]">
-            {error}
+            <div>{error}</div>
+            {mode === 'signup' && error.toLowerCase().includes('already exists') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                }}
+                className="mt-1.5 font-semibold underline hover:text-red-900 cursor-pointer"
+              >
+                Switch to Sign In with {email.trim()}
+              </button>
+            )}
           </div>
         )}
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || googleSubmitting}
           className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg bg-[#065F46] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#047857] disabled:opacity-50 cursor-pointer"
         >
           {submitting

@@ -1,4 +1,4 @@
-import { PatternDefinition } from '../types/bingo.ts';
+import type { PatternDefinition } from '../types/bingo.ts';
 
 function parseMask(rows: string[]): boolean[][] {
   return rows.map((row) =>

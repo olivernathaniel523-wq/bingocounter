@@ -68,6 +68,7 @@ export interface AuthUser {
   username: string;
   email: string;
   role: UserRole;
+  emailVerified: boolean;
   createdAt: number;
 }
 
@@ -81,7 +82,6 @@ export interface BingoSessionState {
   autoDrawIntervalSec: AutoDrawInterval;
   soundEnabled: boolean;
   adminLocked: boolean;
-  hasAdminPin: boolean;
   cards: BingoCard[];
   claims: VerificationClaim[];
   connectedDevices: ConnectedDevice[];
