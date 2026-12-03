@@ -11,6 +11,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'olivernathaniel523@gmail.com';
+export const BOOTSTRAPPED_AGENT_EMAIL = 'oliveriinathanieltolentino@gmail.com';
 
 export enum OperationType {
   CREATE = 'create',

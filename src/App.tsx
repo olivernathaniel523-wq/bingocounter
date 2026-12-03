@@ -1,10 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, MailWarning, ShieldAlert } from 'lucide-react';
 import { AdminControlView } from './components/AdminControlView.tsx';
 import { AuthModal, AuthPanel } from './components/AuthPanel.tsx';
+import { CardAgentView } from './components/CardAgentView.tsx';
 import { CardCheckerView } from './components/CardCheckerView.tsx';
+import { AlertCardEntry, WinnerAlertModal } from './components/Modals.tsx';
 import { TopNav } from './components/TopNav.tsx';
 import { useBingoSession } from './hooks/useBingoSession.ts';
+import { evaluateCard } from './lib/bingoEngine.ts';
+import { getPatternById } from './lib/patterns.ts';
+import { playWinnerChime } from './lib/sound.ts';
+import { BingoCard } from './types/bingo.ts';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'checker' | 'admin'>('checker');
@@ -12,9 +18,13 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | null>(null);
   const [copiedUid, setCopiedUid] = useState(false);
   const [verificationMsg, setVerificationMsg] = useState<string | null>(null);
+  const [dismissedAlertKeys, setDismissedAlertKeys] = useState<Record<string, boolean>>({});
+  const [autoDrawPausedNotice, setAutoDrawPausedNotice] = useState(false);
+  const prevAlertKeyRef = useRef<string | null>(null);
 
   const {
     state,
+    sessionExists,
     loading,
     error,
     clearError,
@@ -29,6 +39,7 @@ export default function App() {
     revokeDeviceSession,
     revokeAllOtherDevices,
     grantAdminByUid,
+    grantAgentByUid,
     renameSession,
     updateSettings,
     drawBall,
@@ -47,6 +58,139 @@ export default function App() {
     clearClaims,
   } = useBingoSession(activeTab);
 
+  const alertCandidate = useMemo(() => {
+    if (loading || state.cards.length === 0 || state.calledNumbers.length === 0) {
+      return null;
+    }
+
+    const pattern = getPatternById(state.activePatternId, state.customMask);
+    const customHash =
+      state.activePatternId === 'custom-grid'
+        ? state.customMask.map((r) => r.map((v) => (v ? '1' : '0')).join('')).join('')
+        : '';
+
+    const evaluated = state.cards.map((card) => ({
+      card,
+      evaluation: evaluateCard(
+        card,
+        state.calledNumbers,
+        state.activePatternId,
+        state.customMask,
+        state.centerFreeEnabled,
+      ),
+    }));
+
+    const winners: AlertCardEntry[] = evaluated
+      .filter((item) => item.evaluation.isWinner)
+      .sort((a, b) => a.card.id.localeCompare(b.card.id))
+      .map((item) => ({
+        card: item.card,
+        remaining: 0,
+        totalMatched: item.evaluation.totalMatched,
+        neededNumbers: [],
+      }));
+
+    if (winners.length > 0) {
+      return {
+        kind: 'winner' as const,
+        key: `winner:${state.round}:${state.activePatternId}:${customHash}:${winners
+          .map((w) => w.card.id)
+          .join(',')}`,
+        patternName: pattern.name,
+        cards: winners,
+      };
+    }
+
+    if (state.activePatternId === 'blackout') {
+      const nearBlackout: AlertCardEntry[] = evaluated
+        .filter(
+          (item) =>
+            !item.evaluation.isWinner &&
+            item.evaluation.remaining > 0 &&
+            item.evaluation.remaining <= 3,
+        )
+        .sort((a, b) => {
+          if (a.evaluation.remaining !== b.evaluation.remaining) {
+            return a.evaluation.remaining - b.evaluation.remaining;
+          }
+          return a.card.id.localeCompare(b.card.id);
+        })
+        .map((item) => ({
+          card: item.card,
+          remaining: item.evaluation.remaining,
+          totalMatched: item.evaluation.totalMatched,
+          neededNumbers: item.evaluation.neededNumbers,
+        }));
+
+      const boardLast3 =
+        state.calledNumbers.length >= 72 && state.calledNumbers.length < 75;
+
+      if (nearBlackout.length > 0 || boardLast3) {
+        return {
+          kind: 'blackout-last-3' as const,
+          key: `blackout3:${state.round}:${nearBlackout
+            .map((item) => `${item.card.id}=${item.remaining}`)
+            .join(',')}:board${boardLast3 ? state.calledNumbers.length : 0}`,
+          patternName: pattern.name,
+          cards: nearBlackout,
+        };
+      }
+    }
+
+    return null;
+  }, [
+    loading,
+    state.cards,
+    state.calledNumbers,
+    state.activePatternId,
+    state.customMask,
+    state.centerFreeEnabled,
+    state.round,
+  ]);
+
+  useEffect(() => {
+    if (state.calledNumbers.length === 0) {
+      setDismissedAlertKeys({});
+      setAutoDrawPausedNotice(false);
+      prevAlertKeyRef.current = null;
+    }
+  }, [state.calledNumbers.length, state.round]);
+
+  useEffect(() => {
+    if (!alertCandidate) {
+      prevAlertKeyRef.current = null;
+      return;
+    }
+    if (alertCandidate.key === prevAlertKeyRef.current) return;
+    prevAlertKeyRef.current = alertCandidate.key;
+
+    if (dismissedAlertKeys[alertCandidate.key]) return;
+
+    if (alertCandidate.kind === 'winner') {
+      playWinnerChime(state.soundEnabled);
+      if (
+        user?.role === 'admin' &&
+        !state.adminLocked &&
+        state.autoDrawIntervalSec > 0
+      ) {
+        setAutoDrawPausedNotice(true);
+        updateSettings({ autoDrawIntervalSec: 0 }).catch(() => {});
+      } else {
+        setAutoDrawPausedNotice(false);
+      }
+    } else {
+      setAutoDrawPausedNotice(false);
+    }
+  }, [
+    alertCandidate,
+    dismissedAlertKeys,
+    state.soundEnabled,
+    state.adminLocked,
+    state.autoDrawIntervalSec,
+    user?.role,
+    updateSettings,
+  ]);
+
   const handlePrimaryNavAction = async () => {
     if (activeTab === 'admin' && user?.role === 'admin') {
       if (isDrawing || state.calledNumbers.length >= 75) return;
@@ -58,6 +202,11 @@ export default function App() {
       } finally {
         setIsDrawing(false);
       }
+      return;
+    }
+
+    if (activeTab === 'admin' && user?.role === 'agent') {
+      setActiveTab('checker');
       return;
     }
 
@@ -206,12 +355,24 @@ export default function App() {
       ) : !user ? (
         <main className="mx-auto flex max-w-[1380px] flex-col items-center justify-center px-4 py-14 sm:px-6 lg:px-8">
           <AuthPanel
-            contextHint="Sign in with Google or an authorized Hall Admin account to manage the caller board, winning patterns, and cards."
+            contextHint="Sign in with a Hall Admin account or Card Agent account to register cards or manage the caller board."
             onGoogleLogin={loginWithGoogle}
             onLogin={login}
             onSignup={signup}
           />
         </main>
+      ) : user.role === 'agent' ? (
+        <CardAgentView
+          state={state}
+          sessionExists={sessionExists}
+          user={user}
+          onLogout={logout}
+          onGenerateCards={generateCards}
+          onAddCards={addCards}
+          onTogglePin={toggleCardPin}
+          onDeleteCard={deleteCard}
+          onDeleteAllCards={deleteAllCards}
+        />
       ) : user.role !== 'admin' ? (
         <main className="mx-auto flex max-w-[1380px] flex-col items-center justify-center px-4 py-16 sm:px-6 lg:px-8">
           <div className="w-full max-w-md rounded-xl border border-neutral-200 bg-white p-6 text-center">
@@ -219,10 +380,10 @@ export default function App() {
               <ShieldAlert className="h-5 w-5" />
             </div>
             <h1 className="mt-3 font-display text-lg font-bold text-neutral-900">
-              Hall Admin Role Required
+              Hall Admin or Card Agent Role Required
             </h1>
             <p className="mt-1.5 text-xs text-neutral-600 leading-relaxed">
-              You are currently signed in as <strong>{user.username}</strong> (Player), which is not authorized for Admin Control on this device. Share your Firebase UID with an existing Hall Admin or log out this session.
+              You are currently signed in as <strong>{user.username}</strong> (Player), which is not authorized for Admin Control or Card Agent on this device. Share your Firebase UID with a Hall Admin or log out this session.
             </p>
 
             <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-left">
@@ -274,6 +435,7 @@ export default function App() {
           state={state}
           user={user}
           onGrantAdmin={grantAdminByUid}
+          onGrantAgent={grantAgentByUid}
           onRevokeDevice={revokeDeviceSession}
           onRevokeAllOtherDevices={revokeAllOtherDevices}
           onLogout={logout}
@@ -306,6 +468,41 @@ export default function App() {
           onClose={() => setAuthModalMode(null)}
         />
       )}
+
+      {!loading &&
+        !authLoading &&
+        alertCandidate &&
+        !dismissedAlertKeys[alertCandidate.key] &&
+        (activeTab === 'checker' ||
+          (activeTab === 'admin' && (user?.role === 'admin' || user?.role === 'agent'))) && (
+          <WinnerAlertModal
+            kind={alertCandidate.kind}
+            patternName={alertCandidate.patternName}
+            round={state.round}
+            latestBall={
+              state.calledNumbers.length > 0
+                ? state.calledNumbers[state.calledNumbers.length - 1]
+                : null
+            }
+            calledCount={state.calledNumbers.length}
+            cards={alertCandidate.cards}
+            autoDrawPaused={autoDrawPausedNotice}
+            canSubmitClaim={activeTab === 'checker' && Boolean(user?.emailVerified)}
+            onSubmitClaim={async (card: BingoCard) => {
+              await submitClaim({
+                cardId: card.id,
+                label: card.label,
+                grid: card.grid,
+              });
+            }}
+            onClose={() =>
+              setDismissedAlertKeys((prev) => ({
+                ...prev,
+                [alertCandidate.key]: true,
+              }))
+            }
+          />
+        )}
     </div>
   );
 }

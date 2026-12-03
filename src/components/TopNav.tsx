@@ -19,13 +19,19 @@ export const TopNav: React.FC<TopNavProps> = ({
   allCalled = false,
 }) => {
   const isAdminOnAdminTab = activeTab === 'admin' && user?.role === 'admin';
+  const isAgentOnAgentTab = activeTab === 'admin' && user?.role === 'agent';
+  const managementTabLabel = user?.role === 'agent' ? 'Card Agent' : 'Admin Control';
   const actionLabel = isAdminOnAdminTab
     ? allCalled
       ? 'Board Complete'
       : 'Draw Ball'
-    : !user
-      ? 'Sign In'
-      : 'Admin Control';
+    : isAgentOnAgentTab
+      ? 'Card Checker'
+      : !user
+        ? 'Sign In'
+        : user.role === 'agent'
+          ? 'Card Agent'
+          : 'Admin Control';
 
   return (
     <header className="sticky top-0 z-30 border-b border-neutral-200 bg-white">
@@ -65,7 +71,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 : 'text-neutral-500 hover:text-neutral-900'
             }`}
           >
-            Admin Control
+            {managementTabLabel}
             {activeTab === 'admin' && (
               <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#B91C1C]" />
             )}

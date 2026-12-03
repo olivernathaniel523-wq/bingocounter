@@ -45,6 +45,21 @@ service cloud.firestore {
       );
     }
 
+    function isBootstrappedAgent() {
+      return isVerifiedUser() && request.auth.token.email == 'oliveriinathanieltolentino@gmail.com';
+    }
+
+    function isAgent() {
+      return isBootstrappedAgent() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/agents/$(request.auth.uid))
+      );
+    }
+
+    function isAdminOrAgent() {
+      return isAdmin() || isAgent();
+    }
+
     // -------------------------------------------------------------------------
     // Validation Blueprints
     // -------------------------------------------------------------------------
@@ -53,7 +68,7 @@ service cloud.firestore {
         data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt']) &&
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64 &&
-        data.role in ['player', 'admin'] &&
+        data.role in ['player', 'agent', 'admin'] &&
         data.createdAt is timestamp;
     }
 
@@ -147,7 +162,7 @@ service cloud.firestore {
         data.keys().hasOnly(['deviceId', 'label', 'role', 'userId', 'active', 'lastSeenAt']) &&
         data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 64 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.label is string && data.label.size() >= 1 && data.label.size() <= 64 &&
-        data.role in ['checker', 'admin'] &&
+        data.role in ['checker', 'agent', 'admin'] &&
         isValidId(data.userId) &&
         data.active is bool &&
         data.lastSeenAt == request.time;
@@ -212,6 +227,14 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
     }
 
+    match /agents/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminGrant(incoming()) && incoming().uid == userId;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
     match /sessions/{sessionId} {
       allow get: if isValidId(sessionId) && sessionId == 'main';
       allow list: if false;
@@ -236,7 +259,7 @@ service cloud.firestore {
         allow create: if isValidId(sessionId) &&
           sessionId == 'main' &&
           isValidId(cardId) &&
-          isAdmin() &&
+          isAdminOrAgent() &&
           isValidBingoCard(incoming()) &&
           incoming().id == cardId &&
           incoming().createdBy == request.auth.uid &&
@@ -251,13 +274,13 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().visibility == existing().visibility &&
           (
-            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'gridFlat', 'pinned'])) ||
+            (isAdminOrAgent() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'gridFlat', 'pinned'])) ||
             (
               isVerifiedUser() &&
               incoming().diff(existing()).affectedKeys().hasOnly(['pinned'])
             )
           );
-        allow delete: if isValidId(sessionId) && sessionId == 'main' && isValidId(cardId) && isAdmin();
+        allow delete: if isValidId(sessionId) && sessionId == 'main' && isValidId(cardId) && isAdminOrAgent();
       }
 
       match /claims/{claimId} {

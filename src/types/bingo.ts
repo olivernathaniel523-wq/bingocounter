@@ -54,7 +54,7 @@ export interface VerificationClaim {
 
 export interface ConnectedDevice {
   id: string;
-  role: 'checker' | 'admin';
+  role: 'checker' | 'agent' | 'admin';
   connectedAt: number;
   label: string;
   userId?: string;
@@ -63,7 +63,7 @@ export interface ConnectedDevice {
 
 export type AutoDrawInterval = 0 | 5 | 10 | 15;
 
-export type UserRole = 'admin' | 'player';
+export type UserRole = 'admin' | 'agent' | 'player';
 
 export interface AuthUser {
   id: string;

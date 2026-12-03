@@ -52,6 +52,7 @@ interface AdminControlViewProps {
   state: BingoSessionState;
   user: AuthUser;
   onGrantAdmin: (uid: string, email: string) => Promise<unknown>;
+  onGrantAgent: (uid: string, email: string) => Promise<unknown>;
   onRevokeDevice: (deviceId: string) => Promise<unknown>;
   onRevokeAllOtherDevices: () => Promise<unknown>;
   onLogout: () => Promise<void>;
@@ -87,6 +88,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
   state,
   user,
   onGrantAdmin,
+  onGrantAgent,
   onRevokeDevice,
   onRevokeAllOtherDevices,
   onLogout,
@@ -1123,6 +1125,7 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
           onClose={() => setShowSettings(false)}
           onUpdateSettings={onUpdateSettings}
           onGrantAdmin={onGrantAdmin}
+          onGrantAgent={onGrantAgent}
           onClearClaims={onClearClaims}
         />
       )}

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Check,
   CheckCircle2,
@@ -1158,8 +1159,12 @@ export const DevicesModal: React.FC<{
                       )}
                     </div>
                     <div className="font-mono text-[11px] text-neutral-500">
-                      {dev.role === 'admin' ? 'Admin Control' : 'Card Checker'} ·{' '}
-                      {new Date(dev.connectedAt).toLocaleTimeString()}
+                      {dev.role === 'admin'
+                        ? 'Admin Control'
+                        : dev.role === 'agent'
+                          ? 'Card Agent'
+                          : 'Card Checker'}{' '}
+                      · {new Date(dev.connectedAt).toLocaleTimeString()}
                     </div>
                   </div>
                 </div>
@@ -1218,6 +1223,7 @@ export const SettingsModal: React.FC<{
     autoDrawIntervalSec?: AutoDrawInterval;
   }) => Promise<unknown>;
   onGrantAdmin: (uid: string, email: string) => Promise<unknown>;
+  onGrantAgent: (uid: string, email: string) => Promise<unknown>;
   onClearClaims: () => Promise<unknown>;
 }> = ({
   round,
@@ -1227,10 +1233,12 @@ export const SettingsModal: React.FC<{
   onClose,
   onUpdateSettings,
   onGrantAdmin,
+  onGrantAgent,
   onClearClaims,
 }) => {
   const [targetUid, setTargetUid] = useState('');
   const [targetEmail, setTargetEmail] = useState('');
+  const [grantRole, setGrantRole] = useState<'agent' | 'admin'>('agent');
   const [granting, setGranting] = useState(false);
   const [grantMsg, setGrantMsg] = useState<string | null>(null);
   const [grantError, setGrantError] = useState<string | null>(null);
@@ -1247,7 +1255,7 @@ export const SettingsModal: React.FC<{
     }
   };
 
-  const handleGrantAdmin = async (e: React.FormEvent) => {
+  const handleGrantRole = async (e: React.FormEvent) => {
     e.preventDefault();
     setGrantMsg(null);
     setGrantError(null);
@@ -1257,12 +1265,17 @@ export const SettingsModal: React.FC<{
     }
     setGranting(true);
     try {
-      await onGrantAdmin(targetUid.trim(), targetEmail.trim());
-      setGrantMsg(`Hall Admin access granted to ${targetEmail.trim()}.`);
+      if (grantRole === 'admin') {
+        await onGrantAdmin(targetUid.trim(), targetEmail.trim());
+        setGrantMsg(`Hall Admin access granted to ${targetEmail.trim()}.`);
+      } else {
+        await onGrantAgent(targetUid.trim(), targetEmail.trim());
+        setGrantMsg(`Card Agent access granted to ${targetEmail.trim()}.`);
+      }
       setTargetUid('');
       setTargetEmail('');
     } catch (err) {
-      setGrantError(err instanceof Error ? err.message : 'Unable to grant Hall Admin access.');
+      setGrantError(err instanceof Error ? err.message : 'Unable to grant access.');
     } finally {
       setGranting(false);
     }
@@ -1335,16 +1348,16 @@ export const SettingsModal: React.FC<{
           </div>
         </div>
 
-        {/* Grant Hall Admin Access */}
+        {/* Grant Hall Admin or Card Agent Access */}
         <div className="rounded-xl border border-neutral-200 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
                 <ShieldCheck className="h-4 w-4 text-[#065F46]" />
-                Grant Hall Admin Access
+                Grant Staff Access
               </div>
               <div className="mt-0.5 text-xs text-neutral-500">
-                Promote another verified user by entering their Firebase UID and email address.
+                Promote a verified user to Card Agent (register cards only) or full Hall Admin.
               </div>
             </div>
           </div>
@@ -1377,7 +1390,32 @@ export const SettingsModal: React.FC<{
             </div>
           )}
 
-          <form onSubmit={handleGrantAdmin} className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-neutral-100 p-1">
+            <button
+              type="button"
+              onClick={() => setGrantRole('agent')}
+              className={`rounded-md py-1 text-xs font-semibold cursor-pointer ${
+                grantRole === 'agent'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              Card Agent
+            </button>
+            <button
+              type="button"
+              onClick={() => setGrantRole('admin')}
+              className={`rounded-md py-1 text-xs font-semibold cursor-pointer ${
+                grantRole === 'admin'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              Hall Admin
+            </button>
+          </div>
+
+          <form onSubmit={handleGrantRole} className="space-y-2.5">
             <div className="grid gap-2 sm:grid-cols-2">
               <input
                 type="text"
@@ -1390,7 +1428,7 @@ export const SettingsModal: React.FC<{
                 type="email"
                 value={targetEmail}
                 onChange={(e) => setTargetEmail(e.target.value)}
-                placeholder="co-caller@example.com"
+                placeholder="staff@example.com"
                 className="w-full rounded-lg border border-neutral-200 px-3 py-1.5 text-xs text-neutral-900 focus:border-neutral-400 focus:outline-none"
               />
             </div>
@@ -1404,7 +1442,11 @@ export const SettingsModal: React.FC<{
                 disabled={granting}
                 className="rounded-lg border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
               >
-                {granting ? 'Granting...' : 'Grant Admin'}
+                {granting
+                  ? 'Granting...'
+                  : grantRole === 'admin'
+                    ? 'Grant Admin'
+                    : 'Grant Card Agent'}
               </button>
             </div>
           </form>
@@ -1432,3 +1474,246 @@ export const SettingsModal: React.FC<{
     </ModalShell>
   );
 };
+
+/* ============================================================================
+ * 8. Winner & Blackout Last-3-Balls Alert Modal
+ * ============================================================================ */
+export interface AlertCardEntry {
+  card: BingoCard;
+  remaining: number;
+  totalMatched: number;
+  neededNumbers: number[];
+}
+
+export const WinnerAlertModal: React.FC<{
+  kind: 'winner' | 'blackout-last-3';
+  patternName: string;
+  round: number;
+  latestBall: number | null;
+  calledCount: number;
+  cards: AlertCardEntry[];
+  autoDrawPaused?: boolean;
+  canSubmitClaim?: boolean;
+  onSubmitClaim?: (card: BingoCard) => Promise<void>;
+  onClose: () => void;
+}> = ({
+  kind,
+  patternName,
+  round,
+  latestBall,
+  calledCount,
+  cards,
+  autoDrawPaused = false,
+  canSubmitClaim = false,
+  onSubmitClaim,
+  onClose,
+}) => {
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [claimedIds, setClaimedIds] = useState<Record<string, boolean>>({});
+
+  const isWinner = kind === 'winner';
+  const minRemaining = cards.reduce(
+    (min, item) => (item.remaining < min ? item.remaining : min),
+    Infinity,
+  );
+  const boardBallsLeft = Math.max(0, 75 - calledCount);
+
+  const title = isWinner
+    ? "There's a Winner!"
+    : minRemaining === 1
+      ? 'Blackout Alert — 1 Ball Left!'
+      : minRemaining === 2
+        ? 'Blackout Alert — Last 2 Balls!'
+        : 'Blackout Alert — Last 3 Balls!';
+
+  const subtitle = isWinner
+    ? `${cards.length} registered card${cards.length === 1 ? '' : 's'} completed ${patternName} in Round ${round}.`
+    : cards.length > 0
+      ? `${cards.length} card${cards.length === 1 ? '' : 's'} within the last 3 balls to complete Blackout (Round ${round}).`
+      : `Only ${boardBallsLeft} ball${boardBallsLeft === 1 ? '' : 's'} left on the caller board for Blackout (Round ${round}).`;
+
+  const handleClaim = async (card: BingoCard) => {
+    if (!onSubmitClaim) return;
+    setClaimingId(card.id);
+    try {
+      await onSubmitClaim(card);
+      setClaimedIds((prev) => ({ ...prev, [card.id]: true }));
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="alertdialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl">
+        <div
+          className={`flex items-start justify-between gap-4 border-b px-6 py-5 ${
+            isWinner
+              ? 'border-emerald-200 bg-emerald-50/70'
+              : 'border-amber-200 bg-amber-50/80'
+          }`}
+        >
+          <div className="flex items-start gap-3.5">
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                isWinner
+                  ? 'bg-[#065F46] text-white'
+                  : 'bg-[#B91C1C] text-white'
+              }`}
+            >
+              {isWinner ? (
+                <Award className="h-6 w-6" />
+              ) : (
+                <AlertTriangle className="h-6 w-6" />
+              )}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                    isWinner ? 'text-[#065F46]' : 'text-[#B91C1C]'
+                  }`}
+                >
+                  {isWinner ? `Winning Pattern: ${patternName}` : 'Blackout Countdown'}
+                </span>
+                {latestBall !== null && (
+                  <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold text-neutral-800 tabular-nums">
+                    Latest: {formatBallLabel(latestBall)}
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-0.5 font-display text-xl font-extrabold tracking-tight text-neutral-900">
+                {title}
+              </h2>
+              <p className="mt-1 text-xs text-neutral-600">{subtitle}</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close alert"
+            className="rounded-lg p-1.5 text-neutral-500 transition-colors hover:bg-white/80 hover:text-neutral-900 cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto px-6 py-5 space-y-3">
+          {autoDrawPaused && isWinner && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-[#065F46]">
+              Auto-draw was automatically paused because a winner was found.
+            </div>
+          )}
+
+          {!isWinner && boardBallsLeft <= 3 && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-[#B91C1C]">
+              Board warning: {boardBallsLeft} uncalled ball{boardBallsLeft === 1 ? '' : 's'} left out of 75.
+            </div>
+          )}
+
+          {cards.length > 0 && (
+            <div className="space-y-2.5">
+              {cards.map(({ card, remaining, totalMatched, neededNumbers }) => (
+                <div
+                  key={card.id}
+                  className={`rounded-xl border p-3.5 ${
+                    isWinner
+                      ? 'border-emerald-200 bg-emerald-50/35'
+                      : remaining === 1
+                        ? 'border-red-200 bg-red-50/35'
+                        : 'border-amber-200 bg-amber-50/35'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-neutral-900">
+                          {card.id}
+                        </span>
+                        <span className="text-xs text-neutral-500">{card.label}</span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-neutral-600 tabular-nums">
+                        {totalMatched} hits ·{' '}
+                        <span
+                          className={`font-bold ${
+                            isWinner
+                              ? 'text-[#065F46]'
+                              : remaining === 1
+                                ? 'text-[#B91C1C]'
+                                : 'text-amber-700'
+                          }`}
+                        >
+                          {isWinner
+                            ? 'Winner!'
+                            : `${remaining} ball${remaining === 1 ? '' : 's'} left`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {isWinner && canSubmitClaim && onSubmitClaim && (
+                      <button
+                        type="button"
+                        disabled={claimingId === card.id || Boolean(claimedIds[card.id])}
+                        onClick={() => handleClaim(card)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60 ${
+                          claimedIds[card.id]
+                            ? 'border border-emerald-200 bg-white text-[#065F46]'
+                            : 'bg-[#065F46] text-white hover:bg-[#047857]'
+                        }`}
+                      >
+                        {claimedIds[card.id]
+                          ? 'Claim Sent'
+                          : claimingId === card.id
+                            ? 'Sending...'
+                            : 'Submit Claim'}
+                      </button>
+                    )}
+                  </div>
+
+                  {!isWinner && neededNumbers.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-neutral-200/70 pt-2">
+                      <span className="text-[11px] font-medium text-neutral-500">
+                        Needs:
+                      </span>
+                      {neededNumbers.map((num) => (
+                        <span
+                          key={num}
+                          className="rounded border border-neutral-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-neutral-800 tabular-nums"
+                        >
+                          {formatBallLabel(num)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className={`rounded-lg px-4 py-2 text-xs font-semibold text-white cursor-pointer ${
+                isWinner
+                  ? 'bg-[#065F46] hover:bg-[#047857]'
+                  : 'bg-[#171717] hover:bg-neutral-800'
+              }`}
+            >
+              {isWinner ? 'OK, Got It' : 'Continue Calling'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+

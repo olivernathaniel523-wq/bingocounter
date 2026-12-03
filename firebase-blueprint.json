@@ -17,7 +17,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["player", "admin"]
+          "enum": ["player", "agent", "admin"]
         },
         "createdAt": {
           "type": "string",
@@ -278,7 +278,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["checker", "admin"]
+          "enum": ["checker", "agent", "admin"]
         },
         "userId": {
           "type": "string",
@@ -308,6 +308,10 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminGrant" },
       "description": "Explicit admin privilege documents."
+    },
+    "/agents/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Explicit card-registration agent privilege documents."
     },
     "/sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/BingoSession" },

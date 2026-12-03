@@ -32,6 +32,7 @@ import {
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  BOOTSTRAPPED_AGENT_EMAIL,
   db,
   googleProvider,
   handleFirestoreError,
@@ -137,10 +138,13 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
 
       try {
         const emailLower = (fbUser.email || '').toLowerCase();
-        const isBootstrapped =
+        const isBootstrappedAdmin =
           fbUser.emailVerified && emailLower === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+        const isBootstrappedAgent =
+          fbUser.emailVerified && emailLower === BOOTSTRAPPED_AGENT_EMAIL.toLowerCase();
 
         let isAdminGrant = false;
+        let isAgentGrant = false;
         if (fbUser.emailVerified) {
           try {
             const adminSnap = await getDoc(doc(db, 'admins', fbUser.uid));
@@ -148,9 +152,22 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
           } catch {
             isAdminGrant = false;
           }
+          if (!isBootstrappedAdmin && !isAdminGrant) {
+            try {
+              const agentSnap = await getDoc(doc(db, 'agents', fbUser.uid));
+              isAgentGrant = agentSnap.exists();
+            } catch {
+              isAgentGrant = false;
+            }
+          }
         }
 
-        const resolvedRole: UserRole = isBootstrapped || isAdminGrant ? 'admin' : 'player';
+        const resolvedRole: UserRole =
+          isBootstrappedAdmin || isAdminGrant
+            ? 'admin'
+            : isBootstrappedAgent || isAgentGrant
+              ? 'agent'
+              : 'player';
         const displayName = (
           fbUser.displayName ||
           fbUser.email?.split('@')[0] ||
@@ -216,27 +233,36 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
 
   // 2. Ensure sessions/main exists when an admin connects
   const ensureSessionDoc = useCallback(async () => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
+    const fbUser = auth.currentUser;
+    if (!fbUser) return;
     const ref = doc(db, 'sessions', 'main');
     try {
       const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        await setDoc(ref, {
-          sessionName: 'Evening Main Session',
-          round: 1,
-          calledNumbers: [],
-          activePatternId: 'standard-line',
-          customMaskFlat: maskToFlat(DEFAULT_CUSTOM_MASK),
-          centerFreeEnabled: true,
-          autoDrawIntervalSec: 0,
-          soundEnabled: true,
-          adminLocked: false,
-          updatedBy: uid,
-          updatedAt: serverTimestamp(),
-        });
+      if (snap.exists()) return;
+      const emailLower = (fbUser.email || '').toLowerCase();
+      const canCreate =
+        emailLower === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase() ||
+        (await getDoc(doc(db, 'admins', fbUser.uid))).exists();
+      if (!canCreate) {
+        throw new Error('Waiting for a Hall Admin to start the main session before registering cards.');
       }
+      await setDoc(ref, {
+        sessionName: 'Evening Main Session',
+        round: 1,
+        calledNumbers: [],
+        activePatternId: 'standard-line',
+        customMaskFlat: maskToFlat(DEFAULT_CUSTOM_MASK),
+        centerFreeEnabled: true,
+        autoDrawIntervalSec: 0,
+        soundEnabled: true,
+        adminLocked: false,
+        updatedBy: fbUser.uid,
+        updatedAt: serverTimestamp(),
+      });
     } catch (err) {
+      if (err instanceof Error && err.message.includes('Waiting for a Hall Admin')) {
+        throw err;
+      }
       handleFirestoreError(err, OperationType.WRITE, 'sessions/main');
     }
   }, []);
@@ -385,9 +411,11 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
       (snap) => {
         const connectedDevices: ConnectedDevice[] = snap.docs.map((docSnap) => {
           const d = docSnap.data();
+          const role: ConnectedDevice['role'] =
+            d.role === 'admin' ? 'admin' : d.role === 'agent' ? 'agent' : 'checker';
           return {
             id: docSnap.id,
-            role: d.role === 'admin' ? 'admin' : 'checker',
+            role,
             connectedAt: timestampToMs(d.lastSeenAt),
             label: typeof d.label === 'string' ? d.label : docSnap.id,
             userId: typeof d.userId === 'string' ? d.userId : undefined,
@@ -415,13 +443,19 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
       0,
       64,
     );
+    const presenceRole: ConnectedDevice['role'] =
+      activeRole === 'admin' && user.role === 'admin'
+        ? 'admin'
+        : activeRole === 'admin' && user.role === 'agent'
+          ? 'agent'
+          : 'checker';
 
     const registerAndWatchDevice = async () => {
       try {
         await setDoc(devRef, {
           deviceId: devId,
           label,
-          role: activeRole,
+          role: presenceRole,
           userId: fbUser.uid,
           active: true,
           lastSeenAt: serverTimestamp(),
@@ -563,20 +597,36 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
     const updated = auth.currentUser;
     if (updated?.emailVerified) {
       const emailLower = (updated.email || '').toLowerCase();
-      const isBootstrapped = emailLower === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+      const isBootstrappedAdmin = emailLower === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+      const isBootstrappedAgent = emailLower === BOOTSTRAPPED_AGENT_EMAIL.toLowerCase();
       let isAdminGrant = false;
+      let isAgentGrant = false;
       try {
         const adminSnap = await getDoc(doc(db, 'admins', updated.uid));
         isAdminGrant = adminSnap.exists();
       } catch {
         isAdminGrant = false;
       }
+      if (!isBootstrappedAdmin && !isAdminGrant) {
+        try {
+          const agentSnap = await getDoc(doc(db, 'agents', updated.uid));
+          isAgentGrant = agentSnap.exists();
+        } catch {
+          isAgentGrant = false;
+        }
+      }
+      const nextRole: UserRole =
+        isBootstrappedAdmin || isAdminGrant
+          ? 'admin'
+          : isBootstrappedAgent || isAgentGrant
+            ? 'agent'
+            : 'player';
       setUser((prev) =>
         prev
           ? {
               ...prev,
               emailVerified: true,
-              role: isBootstrapped || isAdminGrant ? 'admin' : 'player',
+              role: nextRole,
             }
           : prev,
       );
@@ -641,6 +691,24 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
     } catch (err) {
       setError(extractReadableError(err));
       handleFirestoreError(err, OperationType.CREATE, `admins/${cleanUid}`);
+    }
+  }, []);
+
+  const grantAgentByUid = useCallback(async (targetUid: string, targetEmail: string) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sign in required.');
+    const cleanUid = sanitizeId(targetUid.trim(), 128);
+    const ref = doc(db, 'agents', cleanUid);
+    try {
+      await setDoc(ref, {
+        uid: cleanUid,
+        email: targetEmail.trim().slice(0, 254),
+        grantedBy: uid,
+        createdAt: serverTimestamp(),
+      });
+    } catch (err) {
+      setError(extractReadableError(err));
+      handleFirestoreError(err, OperationType.CREATE, `agents/${cleanUid}`);
     }
   }, []);
 
@@ -967,6 +1035,7 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
 
   return {
     state,
+    sessionExists,
     loading,
     error,
     clearError: () => setError(null),
@@ -981,6 +1050,7 @@ export function useBingoSession(activeRole: 'checker' | 'admin') {
     revokeDeviceSession,
     revokeAllOtherDevices,
     grantAdminByUid,
+    grantAgentByUid,
     renameSession,
     updateSettings,
     drawBall,
